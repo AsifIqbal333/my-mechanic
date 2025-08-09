@@ -1,0 +1,951 @@
+generator client {
+    provider = "prisma-client-js"
+    output   = "./client"
+}
+
+datasource db {
+    provider = "mysql"
+    url      = env("DATABASE_URL")
+    // provider          = "postgresql"
+    // url               = env("POSTGRES_PRISMA_URL")
+    // directUrl         = env("POSTGRES_PRISMA_URL")
+    // shadowDatabaseUrl = env("POSTGRES_URL_NON_POOLING")
+}
+
+model User {
+    id              String    @id @default(cuid())
+    role            String    @default("user") // admin, mechanic, estimator, user, garage
+    name            String
+    username        String?   @unique
+    email           String    @unique
+    phone           String?
+    password        String?
+    emailVerifiedAt DateTime? @map("email_verified_at")
+    image           String?
+    referralCode    String?   @unique @map("referral_code")
+    referBy         String?   @map("refer_by") // to check weather the particular user is refer by someone else
+    createdAt       DateTime  @default(now()) @map("created_at")
+    updatedAt       DateTime  @updatedAt @map("updated_at")
+    blockedAt       DateTime? @map("blocked_at")
+
+    accounts             Account[]
+    sessions             Session[]
+    uploadEstimates      UploadEstimate[]      @relation("Mechanic")
+    uploadedEstimates    UploadEstimate[]      @relation("User")
+    mechanic             Mechanic?
+    estimator            estimator[]
+    mechanicmMakes       MechanicMake[]
+    mechanicServices     MechanicService[]
+    mechanicServiceAreas MechanicServiceArea[]
+    estimateRequests     EstimateRequest[]
+    vehicles             UserVehcile[]
+    messages             Message[]
+    mechanicEstimates    MechanicEstimate[]
+    // mechanicUploadEstimates MechanicUploadEstimate[]
+    estimates            Estimate[]
+    answerQueries        AnswerQuery[]
+    PaymentIntents       PaymentIntent[]
+    wallet               Wallet?
+    transactions         Transaction[]         @relation("User")
+    referralTransactions Transaction[]         @relation("Referral")
+    stripe               Stripe?
+    feedback             Feedback[]
+    workingSchedules     WorkingSchedule[]
+    timeSlots            TimeSlot[]
+    apps                 AppsToShare[]
+    rentalCarRequests    RentalCarRequest[]
+    garage               Garage?
+    waitLists            WaitList[]
+
+    @@index([referBy])
+    @@map("users")
+}
+
+model Mechanic {
+    id               String   @id @default(cuid())
+    userId           String   @unique @map("user_id")
+    user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    isOnsiteServices Boolean  @default(false) @map("is_onsite_services") // to check weather particular mechanic can offer onsite services
+    isHaveEstimator  Boolean  @default(false) @map("is_have_estimator") // to check weather particular mechanic can make estimator
+    isMobileMechanic Boolean  @default(true) @map("is_mobile_mechanic") // to check weather a mechanic is mobile with limited features or not
+    hourlyRate       Decimal? @map("hourly_rate") @db.Decimal(10, 2) // the per hour rate for mechanic
+    createdAt        DateTime @default(now()) @map("created_at")
+    updatedAt        DateTime @updatedAt @map("updated_at")
+
+    @@index([userId])
+    @@map("mechanics")
+}
+
+model estimator {
+    id         String   @id @default(cuid())
+    userId     String   @map("user_id")
+    mechanicId String   @map("mechanic_id")
+    createdAt  DateTime @default(now()) @map("created_at")
+    updatedAt  DateTime @updatedAt @map("updated_at")
+    user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([mechanicId, userId])
+    @@map("estimators")
+}
+
+model Stripe {
+    id         String   @id @default(cuid())
+    userId     String   @unique @map("user_id")
+    accountId  String   @map("account_id")
+    onBoarding Boolean  @default(false) @map("on_boarding")
+    createdAt  DateTime @default(now()) @map("created_at")
+    updatedAt  DateTime @updatedAt @map("updated_at")
+    user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId])
+    @@map("stripes")
+}
+
+model Account {
+    id                       String  @id @default(cuid())
+    userId                   String  @map("user_id")
+    type                     String
+    provider                 String
+    providerAccountId        String
+    refresh_token            String?
+    refresh_token_expires_in Int?
+    access_token             String?
+    expires_at               Int?
+    token_type               String?
+    scope                    String?
+    id_token                 String?
+    session_state            String?
+    oauth_token_secret       String?
+    oauth_token              String?
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([provider, providerAccountId])
+    @@index([userId])
+    @@map("accounts")
+}
+
+model Session {
+    id           String   @id @default(cuid())
+    sessionToken String   @unique @map("session_token")
+    userId       String
+    expires      DateTime
+    user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId])
+    @@map("sessions")
+}
+
+model VerificationToken {
+    identifier String
+    token      String   @unique
+    expires    DateTime
+    createdAt  DateTime @default(now()) @map("created_at")
+
+    @@unique([identifier, token])
+    @@map("verification_tokens")
+}
+
+// site settings
+model Setting {
+    id    String @id @default(cuid())
+    key   String @unique
+    value String @db.Text
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    @@index([key])
+    @@map("settings")
+}
+
+// all vehicles data from excel/csv file
+model Vehicle {
+    id             String   @id @default(cuid())
+    make           String?  @db.VarChar(100)
+    year           String?  @db.VarChar(100)
+    model          String?  @db.VarChar(100)
+    cylinders      String?
+    drive          String?
+    transmission   String?
+    generation     String?  @db.VarChar(100)
+    generationCode String?  @map("generation_code") @db.VarChar(100)
+    startYear      String?  @map("start_year")
+    endYear        String?  @map("end_year")
+    category       String?  @db.VarChar(100)
+    createdAt      DateTime @default(now()) @map("created_at")
+    updatedAt      DateTime @updatedAt @map("updated_at")
+
+    // mechanicServices MechanicService[]
+    userVehicles     UserVehcile[]
+    // labourTime     LabourTime[]
+    estimateRequests EstimateRequest[]
+    uploadEstimates  UploadEstimate[]
+    estimates        Estimate[]
+    queries          Query[]
+
+    @@index([make, year, model, generation, generationCode, category])
+    @@map("vehicles")
+}
+
+// user vehicles
+model UserVehcile {
+    id        String   @id @default(cuid())
+    userId    String   @map("user_id")
+    user      User     @relation(fields: [userId], references: [id])
+    vehicleId String   @map("vehicle_id")
+    vehicle   Vehicle  @relation(fields: [vehicleId], references: [id])
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    @@index([userId, vehicleId])
+    @@map("user_vehicles")
+}
+
+// all zipcodes of services area where services will offer
+model ServiceArea {
+    id      String  @id @default(cuid())
+    zipCode String  @map("zip_code")
+    active  Boolean // is zipcode active or not
+
+    createdAt            DateTime              @default(now()) @map("created_at")
+    updatedAt            DateTime              @updatedAt @map("updated_at")
+    mechanicServiceAreas MechanicServiceArea[]
+
+    @@index([zipCode])
+    @@map("service_areas")
+}
+
+// zipcodes a mechanic will offer his services in area
+model MechanicServiceArea {
+    id            String      @id @default(cuid())
+    userId        String      @map("user_id")
+    user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+    serviceAreaId String      @map("service_aria_id")
+    serviceArea   ServiceArea @relation(fields: [serviceAreaId], references: [id], onDelete: Cascade)
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    @@index([userId, serviceAreaId])
+    @@map("mechanic_service_areas")
+}
+
+// all brands/makes site will offer services
+model Make {
+    id     String  @id @default(cuid())
+    name   String
+    logo   String
+    active Boolean
+
+    createdAt      DateTime       @default(now()) @map("created_at")
+    updatedAt      DateTime       @updatedAt @map("updated_at")
+    mechanicmMakes MechanicMake[]
+    garageMakes    GarageMake[]
+
+    @@index([name])
+    @@map("makes")
+}
+
+// all makes that a single mechanic will offer services for
+model MechanicMake {
+    id         String                 @id @default(cuid())
+    userId     String                 @map("user_id")
+    user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+    makeId     String                 @map("make_id")
+    make       Make                   @relation(fields: [makeId], references: [id], onDelete: Cascade)
+    status     Boolean                @default(true) // make active by admin
+    active     Boolean                @default(true) // make active by mechanic
+    createdAt  DateTime               @default(now()) @map("created_at")
+    updatedAt  DateTime               @updatedAt @map("updated_at")
+    categories MechanicMakeCategory[]
+
+    @@index([userId, makeId])
+    @@map("mechanic_makes")
+}
+
+// categories for specific make
+model MechanicMakeCategory {
+    id             String       @id @default(cuid())
+    mechanicMakeId String       @map("mechanic_make_id")
+    mechanicMake   MechanicMake @relation(fields: [mechanicMakeId], references: [id], onDelete: Cascade)
+    category       String
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    @@index([mechanicMakeId])
+    @@map("mechanic_make_categories")
+}
+
+// all services will be offered  either on site or get estimates
+model Service {
+    id     String  @id @default(cuid())
+    type   String // type of service e.g on-site or estimate
+    name   String
+    slug   String  @unique
+    logo   String
+    active Boolean
+    order  Int     @default(1)
+
+    createdAt        DateTime          @default(now()) @map("created_at")
+    updatedAt        DateTime          @updatedAt @map("updated_at")
+    questions        Question[]
+    MechanicService  MechanicService[]
+    estimateRequests EstimateRequest[]
+    laborTime        LaborTime[]
+    garageServices   GarageService[]
+
+    @@index([name, slug])
+    @@map("services")
+}
+
+// all services that a single mechanic will offers
+model MechanicService {
+    id        String  @id @default(cuid())
+    userId    String  @map("user_id")
+    user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+    serviceId String  @map("service_id")
+    service   Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+    active    Boolean @default(true) // make active by mechanic
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    @@index([userId, serviceId])
+    @@map("mechanic_services")
+}
+
+// question related to the service
+model Question {
+    id              String   @id @default(cuid())
+    serviceId       String   @map("service_id")
+    service         Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+    answerType      String   @map("answer_type") // answer type
+    heading         String? // heading of page
+    description     String? // short description of page
+    text            String   @db.Text // text of question
+    order           Int? // order of the question
+    options         Option[] // options for answers
+    examples        String?  @db.Text // exapmle files images or videos
+    required        Boolean // is question required or not
+    active          Boolean // is question active or not
+    type            String // dependent or independent, is question is dependent on any aother question or not
+    dependent       String? // is question id of dependent question
+    dependentValues String?  @map("dependent_values") @db.Text // value of dependent question if required
+    dependentType   String?  @map("dependent_type") // equal or include, check dependent question value
+    label           String? // for input form element like text,number and textarea label
+    placeholder     String? // for input form element like text,number and textarea placeholder
+    allowFile       Boolean  @default(false) @map("allow_file") // if user select textarea then give option to upload file
+
+    createdAt              DateTime                @default(now()) @map("created_at")
+    updatedAt              DateTime                @updatedAt @map("updated_at")
+    estimateRequestAnswers EstimateRequestAnswer[]
+
+    @@index([serviceId])
+    @@map("questions")
+}
+
+// options related to the question
+model Option {
+    id          String   @id @default(cuid())
+    questionId  String   @map("question_id")
+    question    Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+    label       String? // heading of option if required
+    value       String // value of option
+    explanation String?  @db.Text // explanation of option if required (usally used for why explanation)
+    order       Int? // order of the option
+    allowFile   Boolean? @map("allow_file") // whether option is allowed to upload files or not
+    //files       String?  @db.Text // files images or videos
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    @@index([questionId])
+    @@map("options")
+}
+
+// customer queries
+model Query {
+    id         String  @id @default(cuid())
+    mechanicId String? @map("mechanic_id")
+    email      String?
+    phone      String?
+    address    String?
+    zipCode    String?
+    state      String? // will tell wheather the customer completed the ordering process or left in middle, it will also tell weather the customer when query fall within supported jobService area
+
+    createdAt        DateTime          @default(now()) @map("created_at")
+    updatedAt        DateTime          @updatedAt @map("updated_at")
+    vehicleId        String?
+    vehicle          Vehicle?          @relation(fields: [vehicleId], references: [id])
+    uploadEstimates  UploadEstimate[]
+    estimateRequests EstimateRequest[]
+
+    @@index([mechanicId, email, zipCode])
+    @@map("queries")
+}
+
+model EstimateRequest {
+    id        String   @id @default(cuid())
+    // mechanicId             String                  @map("mechanic_id")
+    // mechanic               User                    @relation(fields: [mechanicId], references: [id])
+    queryId   String   @map("query_id")
+    query     Query    @relation(fields: [queryId], references: [id])
+    vehicleId String   @map("vehicle_id")
+    vehicle   Vehicle  @relation(fields: [vehicleId], references: [id])
+    serviceId String   @map("service_id")
+    service   Service  @relation(fields: [serviceId], references: [id])
+    address   String
+    streat    String
+    unit      String?
+    city      String
+    state     String
+    country   String?
+    phone     String?
+    zip       String
+    status    String   @default("created") @map("status") // created,estimate-created, completed, refunded
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    estimateRequestAnswers EstimateRequestAnswer[]
+    Message                Message[]
+    queries                AnswerQuery[]
+    mechanicEstimates      MechanicEstimate[]
+    User                   User?                   @relation(fields: [userId], references: [id])
+    userId                 String?
+    estimates              Estimate[]
+
+    @@index([queryId, vehicleId, serviceId])
+    @@map("estimate_requests")
+}
+
+model EstimateRequestAnswer {
+    id                String          @id @default(cuid())
+    estimateRequestId String          @map("estimate_request_id")
+    estimateRequest   EstimateRequest @relation(fields: [estimateRequestId], references: [id])
+    questionId        String          @map("question_id")
+    question          Question        @relation(fields: [questionId], references: [id])
+    answer            String // For text or single selections
+    answers           String?         @db.Text // For array of answers
+    files             String          @db.Text
+    comment           String? // For comment if any
+
+    createdAt DateTime      @default(now()) @map("created_at")
+    updatedAt DateTime      @updatedAt @map("updated_at")
+    queries   AnswerQuery[]
+
+    @@index([estimateRequestId, questionId])
+    @@map("estimate_request_answers")
+}
+
+model MechanicEstimate {
+    id                String          @id @default(cuid())
+    mechanicId        String          @map("mechanic_id")
+    mechanic          User            @relation(fields: [mechanicId], references: [id])
+    estimateRequestId String          @map("estimate_request_id")
+    estimateRequest   EstimateRequest @relation(fields: [estimateRequestId], references: [id])
+    viewed            Boolean         @default(false) // to check weather the mechnaic has viewed the estimate
+    status            String          @default("pending") // pending, paid , weather mechanic has paid for estimate or not
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    @@index([mechanicId, estimateRequestId])
+    @@map("mechanic_estimates")
+}
+
+model AnswerQuery {
+    id                      String                 @id @default(cuid())
+    mechanicId              String                 @map("mechanic_id")
+    mechanic                User                   @relation(fields: [mechanicId], references: [id])
+    estimateRequestId       String?                @map("estimate_request_id")
+    estimateRequest         EstimateRequest?       @relation(fields: [estimateRequestId], references: [id])
+    estimateRequestAnswerId String?                @map("estimate_request_answer_id")
+    estimateRequestAnswer   EstimateRequestAnswer? @relation(fields: [estimateRequestAnswerId], references: [id])
+    heading                 String?
+    text                    String?
+    options                 String?                @db.Text // options for answers
+    examples                String?                @db.Text // exapmle files images or videos
+    label                   String? // for input form element like text,number and textarea label
+    placeholder             String? // for input form element like text,number and textarea placeholder
+    allowFile               Boolean                @default(false) @map("allow_file") // if user select textarea then give option to upload file
+    answerType              String                 @map("answer_type") // answer type
+    query                   String                 @db.Text
+    answer                  String // For text or single selections
+    answers                 String?                @db.Text // For array of answers
+    files                   String                 @db.Text
+    comment                 String? // For comment if any
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    @@index([estimateRequestAnswerId, estimateRequestId])
+    @@map("answer_queries")
+}
+
+model UploadEstimate {
+    id                 String  @id @default(cuid())
+    mechanicId         String  @map("mechanic_id")
+    queryId            String  @map("query_id")
+    vehicleId          String? @map("vehicle_id")
+    vehicleInfoCorrect String
+    estimate           String
+    comment            String? @db.Text
+    viewed             Boolean @default(false) // to check weather the mechnaic has viewed the estimate
+    status             String  @default("created") @map("status") // created,estimate-created, completed, refunded
+
+    mechanic User     @relation("Mechanic", fields: [mechanicId], references: [id], onDelete: Cascade)
+    query    Query    @relation(fields: [queryId], references: [id], onDelete: Cascade)
+    vehicle  Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+    createdAt DateTime   @default(now()) @map("created_at")
+    updatedAt DateTime   @updatedAt @map("updated_at")
+    Message   Message[]
+    User      User?      @relation("User", fields: [userId], references: [id])
+    userId    String?
+    // mechanicUploadEstimates MechanicUploadEstimate[]
+    estimates Estimate[]
+
+    @@index([queryId, vehicleId, mechanicId, userId])
+    @@map("upload_estimates")
+}
+
+// model MechanicUploadEstimate {
+//     id               String         @id @default(cuid())
+//     mechanicId       String         @map("mechanic_id")
+//     mechanic         User           @relation(fields: [mechanicId], references: [id])
+//     uploadEstimateId String         @map("estimate_request_id")
+//     uploadEstimate   UploadEstimate @relation(fields: [uploadEstimateId], references: [id])
+//     viewed           Boolean        @default(false) // to check weather the mechnaic has viewed the estimate
+
+//     createdAt DateTime @default(now()) @map("created_at")
+//     updatedAt DateTime @updatedAt @map("updated_at")
+
+//     @@index([mechanicId, uploadEstimateId])
+//     @@map("mechanic_upload_estimates")
+// }
+
+model Estimate {
+    id                String           @id @default(cuid())
+    mechanicId        String           @map("mechanic_id")
+    mechanic          User             @relation(fields: [mechanicId], references: [id])
+    estimateRequestId String?          @map("estimate_request_id")
+    estimateRequest   EstimateRequest? @relation(fields: [estimateRequestId], references: [id], onDelete: Cascade)
+    uploadEstimateId  String?          @map("upload_estimate_id")
+    uploadEstimate    UploadEstimate?  @relation(fields: [uploadEstimateId], references: [id], onDelete: Cascade)
+    vehicleId         String?          @map("vehicle_id")
+    vehicle           Vehicle?         @relation(fields: [vehicleId], references: [id])
+    price             Decimal          @default(0.00) @db.Decimal(10, 2) // sum of all sections price
+    acceptedPrice     Decimal          @default(0.00) @map("accepted_price") @db.Decimal(10, 2) // the price at which estimate is accepted
+    finalPrice        Decimal          @default(0.00) @map("final_price") @db.Decimal(10, 2)
+    status            String           @default("pending") // pending, accepted, rejected,completed
+    viewedAt          DateTime?        @map("viewed_at") //  to check when the estimate is viewed by customer
+    createdAt         DateTime         @default(now()) @map("created_at")
+    updatedAt         DateTime         @updatedAt @map("updated_at")
+    expiredAt         DateTime         @map("expired_at")
+    paidAt            DateTime?        @map("paid_at")
+    completedAt       DateTime?        @map("completed_at")
+    sections          Section[]
+    checkout          PaymentIntent?
+    user              UserEstimate?
+    timeSlots         TimeSlot[]
+
+    @@index([estimateRequestId, uploadEstimateId, vehicleId])
+    @@map("estimates")
+}
+
+model Section {
+    id           String     @id @default(cuid())
+    estimateId   String     @map("estimate_id")
+    estimate     Estimate   @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+    title        String
+    workingHours Decimal    @map("working_hours") @db.Decimal(5, 2) // the working hours for section
+    hourlyRate   Decimal    @map("hourly_rate") @db.Decimal(10, 2) // the per hour price for section
+    price        Decimal    @default(0.00) @db.Decimal(10, 2) // sum of all parts price + labour cost
+    parts        PartItem[]
+    status       String     @default("pending") // pending, accepted, rejected
+    type         String? //  possible values are R&R and R
+    priority     String     @default("OK") // NOW,REC,FUT,OK, // telling priority lavel of estimate section
+    isResponded  Boolean    @default(false) @map("is_responded") // to check whether used has responded to section or not
+
+    @@index([estimateId])
+    @@map("sections")
+}
+
+model PartItem {
+    id           String   @id @default(cuid())
+    sectionId    String   @map("section_id")
+    section      Section  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+    name         String
+    quantity     String
+    price        Decimal  @default(0.00) @db.Decimal(10, 2)
+    link         String?  @db.Text
+    showLink     Boolean? @map("show_link")
+    required     Boolean  @default(false) // Indicates if the part item is required or not
+    status       String   @default("pending") // pending, accepted, rejected
+    isResponded  Boolean  @default(false) @map("is_responded") // to check whether used has responded to part or not
+    createdAt    DateTime @default(now()) @map("created_at")
+    updatedAt    DateTime @updatedAt @map("updated_at")
+    workingHours Decimal? @map("working_hours") @db.Decimal(5, 2) // the working hours for sub service
+    // Self-relation for sub parts
+    parentPartId String?  @map("parent_part_id")
+    // parentPart   PartItem?  @relation("SubParts", fields: [parentPartId], references: [id])
+    // subParts     PartItem[] @relation("SubParts")
+
+    @@index([sectionId, parentPartId])
+    @@map("part_items")
+}
+
+model UserEstimate {
+    id         String   @id @default(cuid())
+    estimateId String   @unique @map("estimate_id")
+    estimate   Estimate @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+    email      String?
+    phone      String?
+    createdAt  DateTime @default(now()) @map("created_at")
+
+    @@index([estimateId])
+    @@map("user_estimates")
+}
+
+model PaymentIntent {
+    id             String    @id @default(cuid())
+    userId         String    @map("user_id")
+    estimateId     String?   @unique @map("estimate_id")
+    intentId       String    @unique @map("intent_id")
+    amount         String // total amount of payment intent to be paid before tax
+    amountPaid     String?   @map("amount_paid") // total amount paid after adding tax
+    applicationFee String    @map("application_fee") // mymechanic application fee
+    paidAt         DateTime? @map("paid_at")
+    createdAt      DateTime  @default(now()) @map("created_at")
+    updatedAt      DateTime  @updatedAt @map("updated_at")
+
+    user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+    estimate Estimate? @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+
+    @@index([userId, estimateId])
+    @@map("payment_intents")
+}
+
+// labour time for each service against each transport
+model LaborTime {
+    id             String  @id @default(cuid())
+    serviceId      String  @map("service_id")
+    service        Service @relation(fields: [serviceId], references: [id])
+    generationCode String  @map("generation_code")
+    minHrs         String  @map("min_hrs")
+    maxHrs         String? @map("max_hrs")
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    @@index([serviceId, generationCode])
+    @@map("labor_times")
+}
+
+model Message {
+    id                String           @id @default(cuid())
+    estimateRequestId String?          @map("estimate_request_id")
+    uploadEstimateId  String?          @map("upload_estimate_id")
+    senderId          String
+    receiverId        String
+    name              String // name of sender for reference as we can assign two relationship for sender and receiver to same model User
+    message           String?          @db.Text
+    file              String?
+    fileName          String?
+    fileSize          String?
+    mimeType          String?
+    isRead            Boolean          @default(false)
+    estimateRequest   EstimateRequest? @relation(fields: [estimateRequestId], references: [id], onDelete: Cascade)
+    uploadEstimate    UploadEstimate?  @relation(fields: [uploadEstimateId], references: [id], onDelete: Cascade)
+    sender            User             @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    @@index([estimateRequestId, uploadEstimateId, senderId, receiverId])
+    @@map("messages")
+}
+
+model ContactMessage {
+    id        String                @id @default(cuid())
+    name      String
+    email     String
+    subject   String?
+    phone     String
+    message   String                @db.Text
+    isRead    Boolean               @default(false)
+    files     String                @db.Text
+    createdAt DateTime              @default(now()) @map("created_at")
+    updatedAt DateTime              @updatedAt @map("updated_at")
+    reply     ContactMessageReply[]
+
+    @@index([email])
+    @@map("contact_messages")
+}
+
+model ContactMessageReply {
+    id               String         @id @default(cuid())
+    contactMessageId String         @map("contant_message_id")
+    contactMessage   ContactMessage @relation(fields: [contactMessageId], references: [id], onDelete: Cascade)
+    message          String         @db.Text
+    createdAt        DateTime       @default(now()) @map("created_at")
+    updatedAt        DateTime       @updatedAt @map("updated_at")
+
+    @@map("contact_messages_replies")
+}
+
+model Wallet {
+    id      String @id @default(cuid())
+    userId  String @unique
+    user    User   @relation(fields: [userId], references: [id])
+    balance String // available amount to use
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    @@index([userId])
+    @@map("wallets")
+}
+
+model Transaction {
+    id             String  @id @default(cuid())
+    userId         String
+    estimateId     String? @map("estimate_id")
+    amount         String
+    type           String // signup-bonus,topup, referral, charge, refund, estimate-payment
+    referralUserId String? @map("referral_user_id") // user id of referral person who has been referred by this person
+
+    user     User  @relation("User", fields: [userId], references: [id])
+    referral User? @relation("Referral", fields: [referralUserId], references: [id])
+    // estimate Estimate? @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+
+    availableAt DateTime  @map("available_at")
+    creditedAt  DateTime? @map("credited_at")
+    createdAt   DateTime  @default(now()) @map("created_at")
+    updatedAt   DateTime  @updatedAt @map("updated_at")
+
+    @@index([userId, estimateId])
+    @@map("transactions")
+}
+
+model Feedback {
+    id        String   @id @default(cuid())
+    userId    String
+    user      User     @relation(fields: [userId], references: [id])
+    subject   String?
+    message   String   @db.Text
+    files     String   @db.Text
+    isRead    Boolean  @default(false)
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    @@index([userId])
+    @@map("feedbacks")
+}
+
+model WorkingSchedule {
+    id         String   @id @default(cuid())
+    mechanicId String   @map("mechanic_id")
+    dayOfWeek  Int      @map("day_of_week") // Use an integer for day-of-week (0 = Sunday, 1 = Monday, …, 6 = Saturday)
+    startTime  String   @map("start_time") // Format: "HH:mm"
+    endTime    String   @map("end_time") // Format: "HH:mm"
+    slotOrder  Int      @default(0) @map("slot_order") // To maintain the order of multiple slots
+    createdAt  DateTime @default(now()) @map("created_at")
+    updatedAt  DateTime @updatedAt @map("updated_at")
+
+    mechanic User @relation(fields: [mechanicId], references: [id])
+
+    @@index([mechanicId, dayOfWeek])
+    @@map("working_schedules")
+}
+
+model TimeSlot {
+    id         String   @id @default(cuid())
+    mechanicId String   @map("mechanic_id")
+    estimateId String?  @map("estimate_id") // If the time slot is for a repair job, you can relate it. (Or leave it null if it’s an “activity”.) 
+    type       String // type distinguishes job slots from extra activities e.g. "estimate" or "activity"
+    priority   Int? // 1 or 2 for job options, null for activity events
+    startTime  DateTime @map("start_time") // Combined date and time (e.g. 2025-03-10T10:00:00Z)
+    endTime    DateTime @map("end_time") // Combined date and time (e.g. 2025-03-10T12:00:00Z)
+    status     String? // For job time slots, status can be "pending", "accepted" or "rejected" 
+    reason     String?  @db.Text // For activity events
+
+    mechanic User      @relation(fields: [mechanicId], references: [id])
+    estimate Estimate? @relation(fields: [estimateId], references: [id])
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+    @@index([mechanicId, estimateId])
+    @@map("time_slots")
+}
+
+model AppsToShare {
+    id         String  @id @default(cuid())
+    mechanicId String  @map("mechanic_id")
+    appName    String  @map("app_name")
+    status     Boolean
+
+    mechanic User @relation(fields: [mechanicId], references: [id])
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+    @@index([mechanicId])
+    @@map("apps_to_shares")
+}
+
+model RentalCar {
+    id     String  @id @default(cuid())
+    title  String
+    price  String
+    seats  String
+    class  String
+    image  String
+    status String  @default("available") // available, booked
+    active Boolean @default(true)
+
+    createdAt         DateTime           @default(now()) @map("created_at")
+    updatedAt         DateTime           @updatedAt @map("updated_at")
+    rentalCarRequests RentalCarRequest[]
+
+    // @@index([queryId, vehicleId, mechanicId, userId])
+    @@map("rental_cars")
+}
+
+model RentalCarRequest {
+    id             String   @id @default(cuid())
+    userId         String   @map("user_id")
+    rentalCarId    String   @map("rental_car_id")
+    insuranceImage String?  @map("insurance_image")
+    status         String   @default("pending") // pending, accepted, rejected, completed, cancelled
+    createdAt      DateTime @default(now()) @map("created_at")
+    updatedAt      DateTime @updatedAt @map("updated_at")
+
+    user      User      @relation(fields: [userId], references: [id])
+    rentalCar RentalCar @relation(fields: [rentalCarId], references: [id])
+
+    @@index([userId, rentalCarId])
+    @@map("rental_car_requests")
+}
+
+model Garage {
+    id           String   @id @default(cuid())
+    userId       String   @unique @map("user_id")
+    user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    type         String   @default("garage") // garage, app
+    name         String?
+    email        String?
+    phone        String?
+    bio          String?  @db.Text
+    zipCode      String?  @map("zip_code")
+    address      String?
+    latitude     String?
+    longitude    String?
+    logo         String?  @default("/images/garage-default-image.jpg")
+    subdomain    String?  @unique
+    customDomain String?  @unique @map("custom_domain")
+    description  String?  @db.Text
+    createdAt    DateTime @default(now()) @map("created_at")
+    updatedAt    DateTime @updatedAt @map("updated_at")
+
+    // relations
+    makes        GarageMake[]
+    services     GarageService[]
+    appointments Appointment[]
+
+    @@index([userId])
+    @@map("garages")
+}
+
+// all makes that a single mechanic will offer services for
+model GarageMake {
+    id        String   @id @default(cuid())
+    garageId  String   @map("garage_id")
+    garage    Garage   @relation(fields: [garageId], references: [id], onDelete: Cascade)
+    makeId    String   @map("make_id")
+    make      Make     @relation(fields: [makeId], references: [id], onDelete: Cascade)
+    active    Boolean  @default(true) // make active by garage
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    @@index([garageId, makeId])
+    @@map("garage_makes")
+}
+
+// all services that a single garage will offers
+model GarageService {
+    id        String  @id @default(cuid())
+    garageId  String  @map("garage_id")
+    garage    Garage  @relation(fields: [garageId], references: [id], onDelete: Cascade)
+    serviceId String  @map("service_id")
+    service   Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+    active    Boolean @default(true) // make active by garage
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    @@index([garageId, serviceId])
+    @@map("garage_services")
+}
+
+// all services that a single garage will offers
+model Appointment {
+    id           String  @id @default(cuid())
+    garageId     String  @map("garage_id")
+    garage       Garage  @relation(fields: [garageId], references: [id], onDelete: Cascade)
+    name         String
+    phoneNumber  String  @map("phone_number")
+    vehicleBrand String? @map("vehicle_brand")
+    vehicleYear  String? @map("vehicle_year")
+    vehicleModel String? @map("vehicle_model")
+    services     String?
+    issue        String? @db.Text
+    attachments  String? @db.Text
+    status       String  @default("pending") // pending
+    viewed       Boolean @default(false)
+
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    @@index([garageId])
+    @@map("appointments")
+}
+
+// all user for wait list for apps
+model WaitList {
+    id         String   @id @default(cuid())
+    userId     String   @map("userId")
+    user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    name       String
+    email      String
+    phone      String?
+    deviceType String   @map("device_type")
+    createdAt  DateTime @default(now()) @map("created_at")
+    updatedAt  DateTime @updatedAt @map("updated_at")
+
+    @@index([userId])
+    @@map("wait_lists")
+}
+
+// this table is for a1shades.com
+model ShadeSize {
+    id           String   @id @default(cuid())
+    make         String?  @db.VarChar(100)
+    year         String?  @db.VarChar(100)
+    model        String?  @db.VarChar(100)
+    door         String?  @db.VarChar(100)
+    cSeriesSize  String?  @map("c_series_size") @db.VarChar(100)
+    cSeriesPrice String?  @map("c_series_price") @db.VarChar(100)
+    dSeriesSize  String?  @map("d_series_size") @db.VarChar(100)
+    dSeriesPrice String?  @map("d_series_price") @db.VarChar(100)
+    size         String?  @db.VarChar(100)
+    sizePrice    String?  @map("size_price") @db.VarChar(100)
+    createdAt    DateTime @default(now()) @map("created_at")
+    updatedAt    DateTime @updatedAt @map("updated_at")
+
+    @@index([make, year, model, door, dSeriesSize, size])
+    @@map("shade_sizes")
+}
